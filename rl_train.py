@@ -1,9 +1,8 @@
 import torch
 import torch.optim as optim
 from torch.utils.data import Dataset, DataLoader
-from architecture import AlphaZeroGomokuNet, AlphaZeroLoss
+from architecture import AlphaZeroGomokuNet, AlphaZeroLoss, load_gomoku_model, AlphaZeroResNet
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from utils import load_cnn_model
 import shutil
 import glob
 from gomoku_engine import GomokuEngine
@@ -52,7 +51,7 @@ def train_rl_epoch(model, loader, optimizer, criterion, device, scaler):
 def run_rl_training(model_path, data_path, save_path, epochs=5, batch_size=256, lr=0.00001, weight_decay=0.0001):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"using: {device}")
-    model = load_cnn_model(model_path, AlphaZeroGomokuNet())
+    model = load_gomoku_model(model_path)
     model.to(device)
     dataset = RLDataset(data_path)
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
@@ -106,11 +105,34 @@ def play_single_eval_game(candidate_model, opponent_model, opponent_type,
                           candidate_plays_x, num_simulations, c_puct, opening_moves_k):
 
     engine = GomokuEngine()
+    if opening_moves_k > 0:
+        standard_openings = [
+            [(0, 0), (1, 0), (2, 0)],
+            [(0, 0), (1, 1), (2, 2)],
+            [(0, 0), (1, 0), (1, 1)],
+            [(0, 0), (1, 1), (0, 2)],
+            [(0, 0), (0, 1), (2, 1)],
+            [(0, 0), (1, 0), (0, -1)],
+            [(0, 0), (1, 1), (-1, 1)],
+            [(0, 0), (1, 1), (1, -1)]
+        ]
 
-    center_coords = [6, 7, 8]
-    central_moves = [(r, c) for r in center_coords for c in center_coords]
-    for r, c in random.sample(central_moves, k=int(opening_moves_k)):
-        engine.make_move(r, c)
+        chosen_opening = random.choice(standard_openings)
+        shift_r = random.randint(-3, 3)
+        shift_c = random.randint(-3, 3)
+        center = engine.board_size // 2
+
+        for r_rel, c_rel in chosen_opening[:int(opening_moves_k)]:
+            r = center + shift_r + r_rel
+            c = center + shift_c + c_rel
+            r = max(0, min(engine.board_size - 1, r))
+            c = max(0, min(engine.board_size - 1, c))
+            if engine.board[r][c] == '.':
+                engine.make_move(r, c)
+    # center_coords = [6, 7, 8]
+    # central_moves = [(r, c) for r in center_coords for c in center_coords]
+    # for r, c in random.sample(central_moves, k=int(opening_moves_k)):
+    #     engine.make_move(r, c)
 
     mcts_candidate = MCTS(candidate_model, num_simulations=num_simulations, c_puct=c_puct)
     mcts_opponent = None
@@ -190,21 +212,16 @@ def run_parallel_match(candidate_model, opponent_model, opponent_type, num_games
     return (score / num_games) * 100.0
 
 
-def evaluate_candidate(candidate_model_path, current_master_model_path, baseline_model_path,
-                       num_games_old=40, num_games_heur=40, num_games_base=20,
-                       threshold_old=52.0, threshold_base=0.0, threshold_heur=0.0,
+def evaluate_candidate(candidate_model_path, current_master_model_path, baseline_model_path, baseline_resnet_path,
+                       num_games_old=40, num_games_base_resnet=40, num_games_base=20,
+                       threshold_old=52.0, threshold_base=0.0, threshold_base_resnet=0.0,
                        num_simulations=300, c_puct=1.0, opening_moves_k=2,
                        max_threads=8):
     print("\n--- Evaluating candidate (Parallel) ---")
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     with torch.inference_mode():
-        candidate_model = AlphaZeroGomokuNet().to(device)
-        candidate_model.load_state_dict(torch.load(candidate_model_path, map_location=device, weights_only=True))
-        candidate_model.eval()
-
-        current_master_model = AlphaZeroGomokuNet().to(device)
-        current_master_model.load_state_dict(torch.load(current_master_model_path, map_location=device, weights_only=True))
-        current_master_model.eval()
+        candidate_model = load_gomoku_model(candidate_model_path, device=device)
+        current_master_model = load_gomoku_model(current_master_model_path, device=device)
 
         win_ratio_old = run_parallel_match(
             candidate_model=candidate_model,
@@ -220,11 +237,9 @@ def evaluate_candidate(candidate_model_path, current_master_model_path, baseline
 
         if win_ratio_old < threshold_old:
             print(">>> Candidate Failed to pass evaluation (Lost to Master)")
-            return {"passed": False, "winrate_master": win_ratio_old, "winrate_base": 0.0, "winrate_heur": 0.0}
+            return {"passed": False, "winrate_master": win_ratio_old, "winrate_base": 0.0, "winrate_base_resnet": 0.0}
 
-        base_model = AlphaZeroGomokuNet().to(device)
-        base_model.load_state_dict(torch.load(baseline_model_path, map_location=device, weights_only=True))
-        base_model.eval()
+        base_model = load_gomoku_model(baseline_model_path, device=device)
 
         win_ratio_base = run_parallel_match(
             candidate_model=candidate_model,
@@ -240,28 +255,29 @@ def evaluate_candidate(candidate_model_path, current_master_model_path, baseline
 
         if win_ratio_base < threshold_base:
             print(">>> Candidate Failed to pass evaluation (Lost to Base model)")
-            return {"passed": False, "winrate_master": win_ratio_old, "winrate_base": win_ratio_base, "winrate_heur": 0.0}
+            return {"passed": False, "winrate_master": win_ratio_old, "winrate_base": win_ratio_base, "winrate_base_resnet": 0.0}
+        base_resnet_model = load_gomoku_model(baseline_resnet_path, device=device)
 
-        win_ratio_heur = run_parallel_match(
+        win_ratio_base_res = run_parallel_match(
             candidate_model=candidate_model,
-            opponent_model=None,
-            opponent_type='heuristic',
-            num_games=num_games_heur,
+            opponent_model=base_resnet_model,
+            opponent_type='mcts',
+            num_games=num_games_base_resnet,
             num_simulations=num_simulations,
             c_puct=c_puct,
             opening_moves_k=opening_moves_k,
             max_threads=max_threads
         )
-        print(f"Result [Candidate vs Heuristic]:   {win_ratio_heur:.1f}% win ratio")
+        print(f"Result [Candidate vs Base ResNet (Model 1)]:   {win_ratio_base_res:.1f}% win ratio")
 
-    passed = (win_ratio_old >= threshold_old and win_ratio_base >= threshold_base and win_ratio_heur >= threshold_heur)
+    passed = (win_ratio_old >= threshold_old and win_ratio_base >= threshold_base and win_ratio_base_res >= threshold_base_resnet)
 
     if passed:
         print(">>> Candidate PASSED evaluation and becomes the new Master!")
     else:
         print(">>> Candidate Failed to pass evaluation")
 
-    return {"passed": passed, "winrate_master": win_ratio_old, "winrate_base": win_ratio_base, "winrate_heur": win_ratio_heur}
+    return {"passed": passed, "winrate_master": win_ratio_old, "winrate_base": win_ratio_base, "winrate_base_resnet": win_ratio_base_res}
 
 
 def main_rl_loop(iterations=5, num_games=3000, window_size=3, target_moves = 100000,only_winners=False,skip_first_gen=False,
@@ -282,7 +298,7 @@ def main_rl_loop(iterations=5, num_games=3000, window_size=3, target_moves = 100
 
         if consecutive_failures > 0:
             print(f">>> [!] Consecutive failures: {consecutive_failures}. Expanding buffer!")
-        model_to_play = load_cnn_model(current_master, AlphaZeroGomokuNet())
+        model_to_play = load_gomoku_model(current_master)
         ratio = warmup_ratios[i] if i < len(warmup_ratios) else 0.0
         if i == 0 and skip_first_gen:
             print(f">>> Using wamup data: {warmup_data_path}")
@@ -348,7 +364,7 @@ def main_rl_loop(iterations=5, num_games=3000, window_size=3, target_moves = 100
 def get_latest_master(models_dir="models"):
     files = glob.glob(f"{models_dir}/model_*.pt")
     highest_version = 0
-    latest_model_path = f"{models_dir}/model_20_rl.pt"
+    latest_model_path = f"{models_dir}/model_0_rl.pt"
 
     for f in files:
         if "candidate" in f:

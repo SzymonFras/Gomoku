@@ -12,13 +12,36 @@ from players_logic import select_weighted_move
 def play_single_game(model, num_simulations, c_puct, temp_moves, temp, opening_moves_k, gamma, player_x_type, player_o_type):
     engine = GomokuEngine()
     mcts = MCTS(model, num_simulations=num_simulations, c_puct=c_puct)
-    if opening_moves_k>0:
-        center_coords = [6, 7, 8]
-        central_moves = [(r, c) for r in center_coords for c in center_coords]
-        opening_moves = random.sample(central_moves, k=int(opening_moves_k))
+    if opening_moves_k > 0:
+        standard_openings = [
+            [(0, 0), (1, 0), (2, 0)],
+            [(0, 0), (1, 1), (2, 2)],
+            [(0, 0), (1, 0), (1, 1)],
+            [(0, 0), (1, 1), (0, 2)],
+            [(0, 0), (0, 1), (2, 1)],
+            [(0, 0), (1, 0), (0, -1)],
+            [(0, 0), (1, 1), (-1, 1)],
+            [(0, 0), (1, 1), (1, -1)]
+        ]
 
-        for r, c in opening_moves:
+        chosen_opening = random.choice(standard_openings)
+
+        shift_r = random.randint(-3, 3)
+        shift_c = random.randint(-3, 3)
+
+        center = engine.board_size // 2
+
+        for r_rel, c_rel in chosen_opening[:int(opening_moves_k)]:
+            r = center + shift_r + r_rel
+            c = center + shift_c + c_rel
             engine.make_move(r, c)
+    # if opening_moves_k>0:
+    #     center_coords = [6, 7, 8]
+    #     central_moves = [(r, c) for r in center_coords for c in center_coords]
+    #     opening_moves = random.sample(central_moves, k=int(opening_moves_k))
+    #
+    #     for r, c in opening_moves:
+    #         engine.make_move(r, c)
 
     game_history = []
 

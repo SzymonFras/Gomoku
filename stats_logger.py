@@ -2,7 +2,7 @@ import csv
 import os
 import time
 from datetime import datetime
-from utils import load_config
+from config import load_config
 
 
 def log_iteration_stats(
@@ -47,7 +47,7 @@ def log_iteration_stats(
         "loss_end": round(epoch_losses[-1], 4) if epoch_losses else None,
         "winrate_master": eval_results["winrate_master"],
         "winrate_base": eval_results["winrate_base"],
-        "winrate_heur": eval_results["winrate_heur"],
+        "winrate_base_resnet": eval_results["winrate_base_resnet"],
 
         # 3. Faktyczny stan bufora i parametry epoki w tej iteracji
         "buffer_samples": buffer_samples,
@@ -74,10 +74,10 @@ def log_iteration_stats(
         "eval_c_puct": eval_cfg.get("c_puct"),
         "eval_games_old": eval_cfg.get("num_games_old"),
         "eval_games_base": eval_cfg.get("num_games_base"),
-        "eval_games_heur": eval_cfg.get("num_games_heur"),
+        "eval_games_base_resnet": eval_cfg.get("num_games_base_resnet"),
         "thr_old": eval_cfg.get("threshold_old"),
         "thr_base": eval_cfg.get("threshold_base"),
-        "thr_heur": eval_cfg.get("threshold_heur"),
+        "thr_base_resnet": eval_cfg.get("threshold_base_resnet"),
     }
 
     file_exists = os.path.isfile(log_path)

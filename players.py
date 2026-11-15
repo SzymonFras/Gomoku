@@ -1,6 +1,5 @@
 from gomoku_engine import GomokuEngine
-from players_logic import make_cnn_prediction, select_weighted_move
-from utils import load_cnn_model
+from players_logic import select_weighted_move
 
 def human_player(engine):
     engine.render()
@@ -18,10 +17,3 @@ def human_player(engine):
 def heuristic_player(engine: GomokuEngine):
     return select_weighted_move(engine)
 
-def cnn_player(engine,path,structure):
-    return make_cnn_prediction(
-        model=load_cnn_model(path, structure),
-        board_matrix=engine.board,
-        legal_moves=engine.get_legal_moves(),
-        current_player=engine.current_player
-    )

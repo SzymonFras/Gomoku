@@ -1,8 +1,8 @@
 import pygame
 import numpy as np
 from gomoku_engine import GomokuEngine
-from utils import load_cnn_model
 from mcts import MCTS
+from architecture import load_gomoku_model
 
 WIDTH, HEIGHT = 600, 600
 BOARD_SIZE = 15
@@ -78,12 +78,12 @@ def draw_board(screen, engine):
     pygame.display.flip()
 
 
-def play_with_gui(path: str, structure, num_simulations: int = 1000, c_puct: float = 1.5, human_starts: bool = True):
+def play_with_gui(path: str, num_simulations: int = 1000, c_puct: float = 1.5, human_starts: bool = True):
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     pygame.display.set_caption("Gomoku: Human vs AI")
 
-    model = load_cnn_model(path, structure)
+    model = load_gomoku_model(path)
 
     playing = True
     while playing:

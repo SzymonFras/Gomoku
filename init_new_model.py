@@ -1,10 +1,13 @@
-from architecture import AlphaZeroGomokuNet
+from architecture import AlphaZeroGomokuNet, AlphaZeroResNet, AlphaZeroLoss
 import torch
+import torch.optim as optim
+from torch.utils.data import Dataset, DataLoader
 import numpy as np
 import random
 from gomoku_engine import GomokuEngine
 from players import heuristic_player
 import os
+from rl_train import get_sliding_window_data, RLDataset, train_rl_epoch
 
 
 def generate_warmup_data(num_games=1000, output_path="Data_rfl/warmup_buffer.pt", opening_moves_k=2):
@@ -72,8 +75,40 @@ def init_fresh_alphazero_model(models_dir="models", filename="model_20_rl.pt"):
     torch.save(model.state_dict(), save_path)
 
     print(f"Sucessfully saved model to {save_path}")
+def bootstrap_resnet_from_buffer(save_path="models/model_1_rl.pt", num_files=12,
+                                 epochs=8, batch_size=512, lr=0.0005, weight_decay=0.0001):
 
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    print(f"[*] Warmup for AlphaZeroResNet: {device}")
+
+    data_path, total_samples, files_used = get_sliding_window_data(
+        window_size=num_files,
+        target_moves=1,
+        output_path="Data_rfl/resnet_warmstart_buffer.pt",
+        only_winners=False
+    )
+    print(f"[*] Loaded {total_samples} samples from {files_used} last files.")
+
+    model = AlphaZeroResNet(board_size=15).to(device)
+    dataset = RLDataset(data_path)
+    loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
+
+    optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)
+    criterion = AlphaZeroLoss()
+    scaler = torch.amp.GradScaler('cuda')
+
+    for epoch in range(epochs):
+        loss = train_rl_epoch(model, loader, optimizer, criterion, device, scaler)
+        current_lr = scheduler.get_last_lr()[0]
+        scheduler.step()
+        print(f"Warm-Start Epoch {epoch + 1}/{epochs} | Loss: {loss:.4f} | LR: {current_lr:.6f}")
+
+    torch.save(model.state_dict(), save_path)
+    print(f"[*] New model saved: {save_path}")
+    return save_path
 
 if __name__ == "__main__":
     #init_fresh_alphazero_model()
-    generate_warmup_data(num_games=1000, output_path="Data_rfl/warmup_buffer.pt")
+    #generate_warmup_data(num_games=1000, output_path="Data_rfl/warmup_buffer.pt")
+    bootstrap_resnet_from_buffer()
