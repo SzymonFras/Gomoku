@@ -1,48 +1,49 @@
 # Learning Loop
 main_rl_loop:
   iterations: 10
-  num_games: 200
-  target_moves: 150000
-  window_size: 6
+  num_games: 200 #number of games generated per iteration
+  target_moves: 150000 #min number of moves for training model
+  window_size: 8 #min number of files for training
   only_winners: False
-  skip_first_gen: False
-  warmup_ratios: [0.0]
-  consecutive_failures: 1
+  skip_first_gen: False #this argument should be set to TRUE if you start training model with random weights to avoid generating games of bad quality
+  warmup_ratios: [0.0] #ratio of games which model will play vs heuristic for training
+  consecutive_failures: 0 #number of failures in last iteration to generate extra files
 
 # Evaluate candidate
 evaluate_candidate:
   baseline_model_path: 'models_v1/model_52_rl.pt'
   baseline_resnet_path: 'models/model_1_rl.pt'
-  num_games_old: 60
-  num_games_base_resnet: 20
-  num_games_base: 20
-  threshold_old: 52.0
-  threshold_base: 60.0
-  threshold_base_resnet: 60.0
-  num_simulations: 300
-  c_puct: 3.0
-  opening_moves_k: 3
+  base_opponent_type: "heuristic" #mcts or heuristic
+  num_games_old: 60 #number of games vs previous master
+  num_games_base_resnet: 20 #number of games vs base resnet model if set to 0 loop will skip it and set winratio to 100.0
+  num_games_base: 20 #number of games vs base model (classic, heuristic or other model of your choice) if set to 0 loop will skip it and set winratio to 100.0
+  threshold_old: 52.0 #winratio model needs to achieve vs previous master to pass evaluation
+  threshold_base: 75.0 #winratio model needs to achieve vs base model to pass evaluation
+  threshold_base_resnet: 75.0 #winratio model needs to achieve vs base resnet model to pass evaluation
+  num_simulations: 300 # number of simulation for mcts
+  c_puct: 3.0 # the higher value mcts will explore broader but less deeply
+  opening_moves_k: 3 # number of opening moves should be set to 3 at current version
 
 # Game generate
 generator:
-  num_simulations: 150
-  temp_moves: 5
-  c_puct: 3.0
-  temp: 1.0
-  opening_moves_k: 3
-  heuristic_ratio: 0
-  gamma: 1.0
+  num_simulations: 150  # number of simulation for mcts
+  temp_moves: 5 # moves with temperature including opening so if opening is 3 moves temp moves are 2
+  c_puct: 3.0 # the higher value mcts will explore broader but less deeply
+  temp: 1.0 #temperature for selecting moves if all moves <= temp_moves
+  opening_moves_k: 3 # number of opening moves should be set to 3 at current version
+  heuristic_ratio: 0 #ratio of games played vs heuristic
+  gamma: 1.0 # if set to 1.0 model will punish/reward all losing/winning moves equally if less than 1 model will punish/reward more latest moves
 
 # CNN
 CNN:
-  batch_size: 512
+  batch_size: 512 #batch size for neural network training
   epochs: 4
-  lr: 0.00005
+  lr: 0.00003
   weight_decay: 0.0001
 
 # GUI
 gui:
-  path: 'models/model_12_rl.pt'
+  path: 'models/model_19_rl.pt'
   num_simulations: 1000
   c_puct: 3.0
   human_starts: False

@@ -68,9 +68,14 @@ def generate_warmup_data(num_games=1000, output_path="Data_rfl/warmup_buffer.pt"
     torch.save(all_data, output_path)
     print(f"Saving {len(all_data)} moves to {output_path}")
 
-def init_fresh_alphazero_model(models_dir="models", filename="model_20_rl.pt"):
+def init_fresh_alphazero_model(models_dir="models_new", filename="model_1_rl.pt", arch="resnet", board_size=15):
     os.makedirs(models_dir, exist_ok=True)
-    model = AlphaZeroGomokuNet()
+    if arch == "resnet":
+        model = AlphaZeroResNet(board_size=board_size)
+    elif arch == "classic":
+        model = AlphaZeroGomokuNet()
+    else:
+        raise ValueError(f"Unknown architecture: '{arch}'. Use 'resnet' or 'classic'.")
     save_path = os.path.join(models_dir, filename)
     torch.save(model.state_dict(), save_path)
 
@@ -96,7 +101,7 @@ def bootstrap_resnet_from_buffer(save_path="models/model_1_rl.pt", num_files=12,
     optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)
     criterion = AlphaZeroLoss()
-    scaler = torch.amp.GradScaler('cuda')
+    scaler = torch.amp.GradScaler(device.type, enabled=(device.type == 'cuda'))
 
     for epoch in range(epochs):
         loss = train_rl_epoch(model, loader, optimizer, criterion, device, scaler)
@@ -109,6 +114,6 @@ def bootstrap_resnet_from_buffer(save_path="models/model_1_rl.pt", num_files=12,
     return save_path
 
 if __name__ == "__main__":
-    #init_fresh_alphazero_model()
+    init_fresh_alphazero_model(arch="resnet")
     #generate_warmup_data(num_games=1000, output_path="Data_rfl/warmup_buffer.pt")
-    bootstrap_resnet_from_buffer()
+    #bootstrap_resnet_from_buffer()

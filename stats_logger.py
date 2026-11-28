@@ -19,11 +19,9 @@ def log_iteration_stats(
         iter_start_time: float,
         log_dir: str = "logs"
 ) -> None:
-    # 1. Tworzymy unikalną nazwę pliku z datą i godziną
     current_time_str = datetime.now().strftime("%Y%m%d_%H%M%S")
     log_filename = f"training_log_{current_time_str}.csv"
 
-    # 2. Upewniamy się, że folder 'logs' istnieje
     os.makedirs(log_dir, exist_ok=True)
     log_path = os.path.join(log_dir, log_filename)
 

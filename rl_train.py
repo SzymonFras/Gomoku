@@ -212,7 +212,8 @@ def run_parallel_match(candidate_model, opponent_model, opponent_type, num_games
     return (score / num_games) * 100.0
 
 
-def evaluate_candidate(candidate_model_path, current_master_model_path, baseline_model_path, baseline_resnet_path,
+def evaluate_candidate(candidate_model_path, current_master_model_path, baseline_model_path=None, baseline_resnet_path=None,
+                       base_opponent_type='heuristic',
                        num_games_old=40, num_games_base_resnet=40, num_games_base=20,
                        threshold_old=52.0, threshold_base=0.0, threshold_base_resnet=0.0,
                        num_simulations=300, c_puct=1.0, opening_moves_k=2,
@@ -238,37 +239,43 @@ def evaluate_candidate(candidate_model_path, current_master_model_path, baseline
         if win_ratio_old < threshold_old:
             print(">>> Candidate Failed to pass evaluation (Lost to Master)")
             return {"passed": False, "winrate_master": win_ratio_old, "winrate_base": 0.0, "winrate_base_resnet": 0.0}
+        if num_games_base > 0:
+            base_model = load_gomoku_model(baseline_model_path, device=device)
 
-        base_model = load_gomoku_model(baseline_model_path, device=device)
+            win_ratio_base = run_parallel_match(
+                candidate_model=candidate_model,
+                opponent_model=base_model,
+                opponent_type=base_opponent_type,
+                num_games=num_games_base,
+                num_simulations=num_simulations,
+                c_puct=c_puct,
+                opening_moves_k=opening_moves_k,
+                max_threads=max_threads
+            )
+            label = "Heuristic" if base_opponent_type == 'heuristic' else "Base CNN model"
+            print(f"Result [Candidate vs {label}]: {win_ratio_base:.1f}% win ratio")
 
-        win_ratio_base = run_parallel_match(
-            candidate_model=candidate_model,
-            opponent_model=base_model,
-            opponent_type='mcts',
-            num_games=num_games_base,
-            num_simulations=num_simulations,
-            c_puct=c_puct,
-            opening_moves_k=opening_moves_k,
-            max_threads=max_threads
-        )
-        print(f"Result [Candidate vs Base CNN model]: {win_ratio_base:.1f}% win ratio")
+            if win_ratio_base < threshold_base:
+                print(">>> Candidate Failed to pass evaluation (Lost to Base model)")
+                return {"passed": False, "winrate_master": win_ratio_old, "winrate_base": win_ratio_base, "winrate_base_resnet": 0.0}
+        else:
+            win_ratio_old = 100.0
+        if num_games_base_resnet > 0 and baseline_resnet_path:
+            base_resnet_model = load_gomoku_model(baseline_resnet_path, device=device)
 
-        if win_ratio_base < threshold_base:
-            print(">>> Candidate Failed to pass evaluation (Lost to Base model)")
-            return {"passed": False, "winrate_master": win_ratio_old, "winrate_base": win_ratio_base, "winrate_base_resnet": 0.0}
-        base_resnet_model = load_gomoku_model(baseline_resnet_path, device=device)
-
-        win_ratio_base_res = run_parallel_match(
-            candidate_model=candidate_model,
-            opponent_model=base_resnet_model,
-            opponent_type='mcts',
-            num_games=num_games_base_resnet,
-            num_simulations=num_simulations,
-            c_puct=c_puct,
-            opening_moves_k=opening_moves_k,
-            max_threads=max_threads
-        )
-        print(f"Result [Candidate vs Base ResNet (Model 1)]:   {win_ratio_base_res:.1f}% win ratio")
+            win_ratio_base_res = run_parallel_match(
+                candidate_model=candidate_model,
+                opponent_model=base_resnet_model,
+                opponent_type='mcts',
+                num_games=num_games_base_resnet,
+                num_simulations=num_simulations,
+                c_puct=c_puct,
+                opening_moves_k=opening_moves_k,
+                max_threads=max_threads
+            )
+            print(f"Result [Candidate vs Base ResNet (Model 1)]:   {win_ratio_base_res:.1f}% win ratio")
+        else:
+            win_ratio_base_res = 100.0
 
     passed = (win_ratio_old >= threshold_old and win_ratio_base >= threshold_base and win_ratio_base_res >= threshold_base_resnet)
 
