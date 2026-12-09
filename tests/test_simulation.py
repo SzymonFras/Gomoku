@@ -149,6 +149,87 @@ def test_perspective_encoding_switches_between_players(monkeypatch):
     assert state_step2[0, 7, 7] == 1.0
     assert state_step2[1, 7, 8] == 1.0
 
+def test_dihedral_augmentation_preserves_soft_policy_distribution(monkeypatch):
+    """Sprawdza, czy cały miękki rozkład pi (nie tylko argmax) obraca się i odbija zgodnie z planszą."""
+    moves = [
+        (2, 5), (10, 11),
+        (2, 6), (10, 12),
+        (2, 7), (10, 13),
+        (2, 8), (10, 14),
+        (2, 9),
+    ]
+    pis = [make_one_hot_pi(r, c) for r, c in moves]
+
+    # W kroku 2 zastępujemy one-hot miękkim rozkładem na 3 asymetrycznych, wolnych polach
+    soft_targets = [((2, 6), 0.55), ((0, 14), 0.30), ((13, 3), 0.15)]
+    soft_pi = np.zeros(225, dtype=np.float32)
+    for (r, c), prob in soft_targets:
+        soft_pi[r * 15 + c] = prob
+    pis[2] = soft_pi
+
+    monkeypatch.setattr(
+        simulation, "MCTS",
+        lambda model, num_simulations, c_puct: ScriptedMCTS(model, num_simulations, c_puct, pis)
+    )
+
+    game_data, winner, _ = simulation.play_single_game(
+        model=None, num_simulations=5, c_puct=1.5,
+        temp_moves=0, temp=1.0, opening_moves_k=0, gamma=1.0,
+        player_x_type='M', player_o_type='M'
+    )
+
+    assert winner == 'X'
+    step2_samples = game_data[2 * 8 : 3 * 8]
+    expected_tracks = [(expected_dihedral_coords(r, c, n=15), prob) for (r, c), prob in soft_targets]
+
+    for idx, (state, pi, _) in enumerate(step2_samples):
+        pi_2d = pi.reshape(15, 15)
+        assert np.count_nonzero(pi) == len(soft_targets)
+        assert np.sum(pi) == pytest.approx(1.0)
+
+        for coords_list, expected_prob in expected_tracks:
+            tr, tc = coords_list[idx]
+            assert pi_2d[tr, tc] == pytest.approx(expected_prob)
+            # Każde pole z niezerowym prawdopodobieństwem po transformacji musi być puste
+            assert state[2, tr, tc] == 1.0
+
+
+def test_dihedral_augmentation_outputs_contiguous_independent_copies(monkeypatch):
+    """Weryfikuje brak ujemnych stride'ów (wymagane przez PyTorch) oraz niezależność pamięci kopii."""
+    moves = [
+        (2, 5), (10, 11),
+        (2, 6), (10, 12),
+        (2, 7), (10, 13),
+        (2, 8), (10, 14),
+        (2, 9),
+    ]
+    pis = [make_one_hot_pi(r, c) for r, c in moves]
+    monkeypatch.setattr(
+        simulation, "MCTS",
+        lambda model, num_simulations, c_puct: ScriptedMCTS(model, num_simulations, c_puct, pis)
+    )
+
+    game_data, _, _ = simulation.play_single_game(
+        model=None, num_simulations=5, c_puct=1.5,
+        temp_moves=0, temp=1.0, opening_moves_k=0, gamma=1.0,
+        player_x_type='M', player_o_type='M'
+    )
+
+    step2_samples = game_data[2 * 8 : 3 * 8]
+    for state, pi, _ in step2_samples:
+        assert state.dtype == np.float32 and pi.dtype == np.float32
+        assert state.flags["C_CONTIGUOUS"]
+        assert pi.flags["C_CONTIGUOUS"]
+        # torch.from_numpy natychmiast rzuca ValueError, jeśli tablica ma ujemne stride'y
+        assert torch.from_numpy(state).shape == (3, 15, 15)
+        assert torch.from_numpy(pi).shape == (225,)
+
+    # Mutacja jednej symetrii nie może wpłynąć na pozostałe 7
+    step2_samples[0][0][0, 0, 0] = 999.0
+    step2_samples[0][1][0] = 999.0
+    for state, pi, _ in step2_samples[1:]:
+        assert not np.any(state == 999.0)
+        assert not np.any(pi == 999.0)
 
 # ==========================================
 # 2. DYSKONTOWANIE NAGRÓD (gamma) I REMIS

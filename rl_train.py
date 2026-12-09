@@ -1,3 +1,5 @@
+import matplotlib
+matplotlib.use("Agg")
 import torch
 import torch.optim as optim
 from torch.utils.data import Dataset, DataLoader
@@ -36,7 +38,7 @@ def train_rl_epoch(model, loader, optimizer, criterion, device, scaler):
     for batch_X, batch_y, batch_w in loader:
         batch_X, batch_y, batch_w = batch_X.to(device), batch_y.to(device), batch_w.to(device)
         optimizer.zero_grad()
-        with torch.amp.autocast('cuda', dtype=torch.float16):
+        with torch.amp.autocast(device_type=device.type, dtype=torch.float16, enabled=(device.type == 'cuda')):
             policy_logits, value_preds = model(batch_X)
             loss = criterion(policy_logits, value_preds, batch_y, batch_w)
         scaler.scale(loss).backward()
@@ -60,7 +62,7 @@ def run_rl_training(model_path, data_path, save_path, epochs=5, batch_size=256, 
 
     criterion = AlphaZeroLoss()
 
-    scaler = torch.amp.GradScaler('cuda')
+    scaler = torch.amp.GradScaler(device.type, enabled=(device.type == 'cuda'))
     epoch_losses = []
     for epoch in range(epochs):
         loss = train_rl_epoch(model, loader, optimizer, criterion, device, scaler)

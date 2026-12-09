@@ -35,13 +35,7 @@ def play_single_game(model, num_simulations, c_puct, temp_moves, temp, opening_m
             r = center + shift_r + r_rel
             c = center + shift_c + c_rel
             engine.make_move(r, c)
-    # if opening_moves_k>0:
-    #     center_coords = [6, 7, 8]
-    #     central_moves = [(r, c) for r in center_coords for c in center_coords]
-    #     opening_moves = random.sample(central_moves, k=int(opening_moves_k))
-    #
-    #     for r, c in opening_moves:
-    #         engine.make_move(r, c)
+
 
     game_history = []
 

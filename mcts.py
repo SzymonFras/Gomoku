@@ -138,7 +138,7 @@ class MCTS:
         occupied = np.argwhere(board_np != '.')
         if len(occupied) == 0:
             center = engine.board_size // 2
-            return [(r, c) for r in range(center - 1, center + 2) for c in range(center - 1, center + 2)]
+            return [(center, center)]
 
         mask = np.zeros((engine.board_size, engine.board_size), dtype=bool)
         for r, c in occupied:

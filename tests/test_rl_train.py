@@ -96,6 +96,7 @@ def test_rl_dataset_loads_and_casts_to_float32(tmp_path: Path):
 def test_train_rl_epoch_updates_weights_and_handles_uneven_last_batch(tmp_path: Path):
     torch.manual_seed(42)
     data_path = tmp_path / "train_buf.pt"
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     # 5 samples with batch_size=4 verifies proper loss weighting on an uneven final batch
     torch.save(make_dummy_samples([1.0, -1.0, 1.0, -1.0, 0.5], board_size=5), data_path)
 
@@ -106,7 +107,7 @@ def test_train_rl_epoch_updates_weights_and_handles_uneven_last_batch(tmp_path: 
     weights_before = model.policy_head.weight.detach().clone()
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-2)
     criterion = AlphaZeroLoss()
-    scaler = torch.amp.GradScaler("cuda", enabled=False)
+    scaler = torch.amp.GradScaler(device.type, enabled=(device.type == 'cuda'))
 
     avg_loss = rl_train.train_rl_epoch(
         model, loader, optimizer, criterion, torch.device("cpu"), scaler

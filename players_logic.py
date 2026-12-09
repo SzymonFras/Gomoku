@@ -73,7 +73,7 @@ def get_network_output(model: torch.nn.Module, board_matrix: List[List[str]], cu
 
     model.eval()
     with torch.inference_mode():
-        with torch.amp.autocast(device_type="cuda" if "cuda" in str(device) else "cpu"):
+        with torch.amp.autocast(device_type=device.type, dtype=torch.float16, enabled=(device.type == 'cuda')):
             outputs = model(tensor_input)
             if isinstance(outputs, tuple):
                 logits, value = outputs

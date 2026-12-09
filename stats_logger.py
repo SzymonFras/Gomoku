@@ -3,10 +3,9 @@ import os
 import time
 from datetime import datetime
 from config import load_config
+from plot_utils import save_all_training_plots
 
-
-def log_iteration_stats(
-        iteration: int,
+def log_iteration_stats(iteration: int,
         master_before: str,
         master_after: str,
         epoch_losses: list,
@@ -17,8 +16,8 @@ def log_iteration_stats(
         epochs: int,
         lr: float,
         iter_start_time: float,
-        log_dir: str = "logs"
-) -> None:
+        log_dir: str = "logs") -> None:
+
     current_time_str = datetime.now().strftime("%Y%m%d_%H%M%S")
     log_filename = f"training_log_{current_time_str}.csv"
 
@@ -32,7 +31,6 @@ def log_iteration_stats(
     eval_cfg = cfg.get("evaluate_candidate", {})
 
     row_dict = {
-        # 1. Czas i wersje modeli
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "iteration": iteration,
         "master_before": master_before,
@@ -40,14 +38,12 @@ def log_iteration_stats(
         "passed": eval_results["passed"],
         "iter_time_sec": round(time.time() - iter_start_time, 1),
 
-        # 2. Wyniki treningu (Loss) i ewaluacji (Winrate)
         "loss_start": round(epoch_losses[0], 4) if epoch_losses else None,
         "loss_end": round(epoch_losses[-1], 4) if epoch_losses else None,
         "winrate_master": eval_results["winrate_master"],
         "winrate_base": eval_results["winrate_base"],
         "winrate_base_resnet": eval_results["winrate_base_resnet"],
 
-        # 3. Faktyczny stan bufora i parametry epoki w tej iteracji
         "buffer_samples": buffer_samples,
         "files_used": files_used,
         "warmup_ratio": warmup_ratio,
@@ -55,7 +51,6 @@ def log_iteration_stats(
         "lr": lr,
         "batch_size": cnn_cfg.get("batch_size"),
 
-        # 4. Parametry z config.yaml (Generator & Loop)
         "cfg_num_games": loop_cfg.get("num_games"),
         "cfg_target_moves": loop_cfg.get("target_moves"),
         "cfg_window_size": loop_cfg.get("window_size"),
@@ -66,7 +61,6 @@ def log_iteration_stats(
         "gen_temp_moves": gen_cfg.get("temp_moves"),
         "gen_opening_k": gen_cfg.get("opening_moves_k"),
 
-        # 5. Parametry z config.yaml (Ewaluacja)
         "eval_baseline_model": eval_cfg.get("baseline_model_path"),
         "eval_simulations": eval_cfg.get("num_simulations"),
         "eval_c_puct": eval_cfg.get("c_puct"),
@@ -84,3 +78,7 @@ def log_iteration_stats(
         if not file_exists:
             writer.writeheader()
         writer.writerow(row_dict)
+    try:
+        save_all_training_plots()
+    except Exception as e:
+        print(f"[!] Warning: failed to update training plots: {e}")
