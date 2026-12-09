@@ -4,7 +4,40 @@ An artificial intelligence engine for Gomoku (**15×15** board) inspired by the 
 
 ---
 
-## Architecture & How It Works
+## Key Features
+
+* **Two Network Architectures:** Lightweight **Classic CNN** (`AlphaZeroGomokuNet`) and deeper **ResNet** (`AlphaZeroResNet`) with dual Policy and Value heads.
+* **MCTS with PUCT:** Guided tree search with opening temperature, Dirichlet noise during self-play, and deterministic play during evaluation.
+* **8× Symmetry Augmentation:** Full $D_4$ dihedral board augmentations (rotations and reflections) applied to training samples.
+* **Dynamic Replay Buffer:** Sliding-window buffer aggregating recent self-play games, automatically expanding when candidates fail promotion.
+* **Automated Arena & Logging:** Head-to-head candidate vs. master evaluation, baseline regression checks, and CSV telemetry.
+* **Standalone Benchmark Suite:** Deterministic head-to-head matches (`play_match.py`) with paired openings and color swapping.
+* **Playable GUI:** Interactive desktop interface to play directly against any trained checkpoint.
+
+---
+
+<img src="plots/previous_models.png" alt="Model 19 vs previous checkpoint" width="700">
+<img src="plots/c_puct.png" alt="Testing optimal PUCT" width="700">
+<img src="plots/mcts_impact.png" alt="MCTS Scaling" width="700">
+<img src="plots/resnet_vs_baseline_models.png" alt="Training progress vs baseline models" width="700">
+
+## Architecture & Training Loop
+
+```text
+Self-Play (MCTS + Dirichlet Noise)
+        │
+        ▼
+Replay Buffer + 8× D4 Augmentation
+        │
+        ▼
+Neural Network Training (Policy CE + Value MSE)
+        │
+        ▼
+Arena Evaluation (Candidate vs Master & Baselines)
+        │
+        ▼
+Promote New Master  /  Reject & Expand Buffer
+```
 
 * **Neural Network (ResNet):** Takes the encoded 15×15 board state as input and outputs two heads in a single forward pass:
   * **Policy Head:** a probability distribution indicating the most promising moves to explore.
