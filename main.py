@@ -5,8 +5,8 @@ import torch
 torch.backends.cudnn.benchmark = True
 
 def main():
-    #main_rl_loop(**main_rl_loop_params())
-    play_with_gui(**gui_params())
+    #main_rl_loop(**main_rl_loop_params()) #run rl training
+    play_with_gui(**gui_params()) #play with model
 
 
 if __name__ == "__main__":

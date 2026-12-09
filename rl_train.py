@@ -131,10 +131,6 @@ def play_single_eval_game(candidate_model, opponent_model, opponent_type,
             c = max(0, min(engine.board_size - 1, c))
             if engine.board[r][c] == '.':
                 engine.make_move(r, c)
-    # center_coords = [6, 7, 8]
-    # central_moves = [(r, c) for r in center_coords for c in center_coords]
-    # for r, c in random.sample(central_moves, k=int(opening_moves_k)):
-    #     engine.make_move(r, c)
 
     mcts_candidate = MCTS(candidate_model, num_simulations=num_simulations, c_puct=c_puct)
     mcts_opponent = None
@@ -193,7 +189,7 @@ def run_parallel_match(candidate_model, opponent_model, opponent_type, num_games
                        num_simulations, c_puct, opening_moves_k, max_threads=8):
 
     if num_games <= 0:
-        return 100.0
+        return None
 
     score = 0.0
     with ThreadPoolExecutor(max_workers=max_threads) as executor:
@@ -222,28 +218,32 @@ def evaluate_candidate(candidate_model_path, current_master_model_path, baseline
                        max_threads=8):
     print("\n--- Evaluating candidate (Parallel) ---")
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+
+    win_ratio_old = None
+    win_ratio_base = None
+    win_ratio_base_res = None
+
     with torch.inference_mode():
         candidate_model = load_gomoku_model(candidate_model_path, device=device)
-        current_master_model = load_gomoku_model(current_master_model_path, device=device)
+        if num_games_old >0:
+            current_master_model = load_gomoku_model(current_master_model_path, device=device)
+            win_ratio_old = run_parallel_match(
+                candidate_model=candidate_model,
+                opponent_model=current_master_model,
+                opponent_type='mcts',
+                num_games=num_games_old,
+                num_simulations=num_simulations,
+                c_puct=c_puct,
+                opening_moves_k=opening_moves_k,
+                max_threads=max_threads
+            )
+            print(f"Result [Candidate vs Current Master]: {win_ratio_old:.1f}% win ratio")
 
-        win_ratio_old = run_parallel_match(
-            candidate_model=candidate_model,
-            opponent_model=current_master_model,
-            opponent_type='mcts',
-            num_games=num_games_old,
-            num_simulations=num_simulations,
-            c_puct=c_puct,
-            opening_moves_k=opening_moves_k,
-            max_threads=max_threads
-        )
-        print(f"Result [Candidate vs Current Master]: {win_ratio_old:.1f}% win ratio")
-
-        if win_ratio_old < threshold_old:
-            print(">>> Candidate Failed to pass evaluation (Lost to Master)")
-            return {"passed": False, "winrate_master": win_ratio_old, "winrate_base": 0.0, "winrate_base_resnet": 0.0}
+            if win_ratio_old < threshold_old:
+                print(">>> Candidate Failed to pass evaluation (Lost to Master)")
+                return {"passed": False, "winrate_master": win_ratio_old, "winrate_base": None, "winrate_base_resnet": None}
         if num_games_base > 0:
-            base_model = load_gomoku_model(baseline_model_path, device=device)
-
+            base_model = None if base_opponent_type == 'heuristic' else load_gomoku_model(baseline_model_path, device=device)
             win_ratio_base = run_parallel_match(
                 candidate_model=candidate_model,
                 opponent_model=base_model,
@@ -259,9 +259,8 @@ def evaluate_candidate(candidate_model_path, current_master_model_path, baseline
 
             if win_ratio_base < threshold_base:
                 print(">>> Candidate Failed to pass evaluation (Lost to Base model)")
-                return {"passed": False, "winrate_master": win_ratio_old, "winrate_base": win_ratio_base, "winrate_base_resnet": 0.0}
-        else:
-            win_ratio_old = 100.0
+                return {"passed": False, "winrate_master": win_ratio_old, "winrate_base": win_ratio_base,
+                        "winrate_base_resnet": None}
         if num_games_base_resnet > 0 and baseline_resnet_path:
             base_resnet_model = load_gomoku_model(baseline_resnet_path, device=device)
 
@@ -276,11 +275,10 @@ def evaluate_candidate(candidate_model_path, current_master_model_path, baseline
                 max_threads=max_threads
             )
             print(f"Result [Candidate vs Base ResNet (Model 1)]:   {win_ratio_base_res:.1f}% win ratio")
-        else:
-            win_ratio_base_res = 100.0
 
-    passed = (win_ratio_old >= threshold_old and win_ratio_base >= threshold_base and win_ratio_base_res >= threshold_base_resnet)
-
+    passed = ((win_ratio_old is None or win_ratio_old >= threshold_old)
+              and (win_ratio_base is None or win_ratio_base >= threshold_base)
+                and (win_ratio_base_res is None or win_ratio_base_res >= threshold_base_resnet))
     if passed:
         print(">>> Candidate PASSED evaluation and becomes the new Master!")
     else:
